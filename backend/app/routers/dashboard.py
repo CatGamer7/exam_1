@@ -4,6 +4,11 @@ from datetime import date
 from app.db import get_df
 from app.schemas import DashboardFilters, KPIResponse, MonthlyTrendResponse, CategoryStructureResponse, HeatmapResponse, Variant11AvgCheckResponse, DetailTableResponse
 import pandas as pd
+import numpy as np
+import hdbscan
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
+
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
@@ -127,4 +132,95 @@ async def get_meta():
         "regions": regions, 
         "categories": categories, 
         "clinics": clinics
+    }
+
+@router.get("/clustering")
+async def get_clustering(f: DashboardFilters = Depends(get_filters)):
+    df = apply_filters(await get_df(), f)
+    
+    # HDBSCAN needs a minimum amount of data to be meaningful
+    if len(df) < 10:
+        return {"scatter": [], "interpretation": [], "colors": {}}
+
+    # 1. Feature Engineering
+    # Fill NaNs just in case (e.g., if a clinic name is missing)
+    df['category'] = df['category'].fillna('Unknown')
+    df['clinic_name'] = df['clinic_name'].fillna('Unknown')
+    
+    num_cols = ['price', 'quantity', 'discount_pct']
+    # Scale numerical features
+    scaler = StandardScaler()
+    num_scaled = scaler.fit_transform(df[num_cols].fillna(0))
+    
+    # One-Hot Encode categorical feature
+    df_cat = pd.get_dummies(df['category'], prefix='cat')
+    
+    # Combine into a single feature matrix
+    features = np.hstack([num_scaled, df_cat.values])
+
+    # 2. PCA for Clustering (95% variance)
+    pca_cluster = PCA(n_components=0.95, random_state=42)
+    features_pca_cluster = pca_cluster.fit_transform(features)
+    
+    # HDBSCAN requires at least 2 dimensions for some metrics, pad if PCA returned 1
+    if features_pca_cluster.shape[1] < 2:
+        features_pca_cluster = np.hstack([features_pca_cluster, np.zeros((len(df), 1))])
+
+    # 3. HDBSCAN Clustering with dynamic hyperparameters
+    min_cluster_size = max(2, int(len(df) * 0.05))
+    min_samples = max(1, int(len(df) * 0.02))
+    
+    clusterer = hdbscan.HDBSCAN(
+        min_cluster_size=min_cluster_size, 
+        min_samples=min_samples, 
+        metric='euclidean'
+    )
+    labels = clusterer.fit_predict(features_pca_cluster)
+
+    # 4. PCA for Visualization (Always 2 components)
+    pca_viz = PCA(n_components=2, random_state=42)
+    features_pca_viz = pca_viz.fit_transform(features)
+
+    # 5. Color Mapping
+    # Distinct colors for clusters, gray for noise (-1)
+    palette = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#bcbd22', '#17becf']
+    color_map = {i: palette[i % len(palette)] for i in range(max(labels) + 1)}
+    color_map[-1] = '#999999' 
+
+    # 6. Build Scatter Data
+    scatter_data = [
+        {"x": float(features_pca_viz[i, 0]), "y": float(features_pca_viz[i, 1]), "cluster": int(labels[i])}
+        for i in range(len(df))
+    ]
+
+    # 7. Build Interpretation Data
+    interpretation = []
+    unique_labels = sorted(set(labels))
+    # Move noise (-1) to the end of the list
+    unique_labels = [l for l in unique_labels if l != -1] + ([-1] if -1 in labels else [])
+    
+    total = len(df)
+    for lbl in unique_labels:
+        mask = labels == lbl
+        count = int(mask.sum())
+        pct = round(count / total * 100, 1)
+        
+        cluster_df = df[mask]
+        
+        interpretation.append({
+            "cluster": int(lbl),
+            "count": count,
+            "pct": pct,
+            "mean_price": round(cluster_df['price'].mean(), 2),
+            "mean_qty": round(cluster_df['quantity'].mean(), 2),
+            "mean_disc": round(cluster_df['discount_pct'].mean(), 2),
+            "top_category": cluster_df['category'].mode()[0] if not cluster_df['category'].mode().empty else 'N/A',
+            "top_clinic": cluster_df['clinic_name'].mode()[0] if not cluster_df['clinic_name'].mode().empty else 'N/A',
+            "color": color_map[lbl]
+        })
+
+    return {
+        "scatter": scatter_data,
+        "interpretation": interpretation,
+        "colors": color_map
     }

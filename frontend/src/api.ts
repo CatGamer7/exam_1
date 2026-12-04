@@ -24,5 +24,6 @@ export const fetchVariant11 = (f: Filters) => axios.get('/api/dashboard/variant1
 export const fetchDetails = (f: Filters) => axios.get('/api/dashboard/details', { params: getParams(f) }).then(r => r.data)
 export const fetchCategoryVolume = (f: Filters) => axios.get('/api/dashboard/structure/volume', { params: getParams(f) }).then(r => r.data)
 export const fetchDiscountDistribution = (f: Filters) => axios.get('/api/dashboard/structure/discounts', { params: getParams(f) }).then(r => r.data)
+export const fetchClustering = (f: Filters) => axios.get('/api/dashboard/clustering', { params: getParams(f) }).then(r => r.data)
 
 export const fetchMeta = () => axios.get('/api/dashboard/meta').then(r => r.data)

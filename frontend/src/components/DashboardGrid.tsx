@@ -1,40 +1,35 @@
-import { Card, Row, Col, Statistic, Table, Spin } from 'antd'
+import { Card, Row, Col, Statistic, Table, Spin, Tag } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { 
   Filters, fetchKPIs, fetchTrends, fetchStructure, fetchHeatmap, 
-  fetchVariant11, fetchDetails, fetchCategoryVolume, fetchDiscountDistribution 
+  fetchVariant11, fetchCategoryVolume, fetchDiscountDistribution, fetchClustering 
 } from '../api'
 import Plot from 'react-plotly.js'
 
-// Larger b/l margins so axis titles actually have room to render
 const baseLayout = { 
   title: { font: { size: 14 } }, 
-  margin: { t: 30, b: 70, l: 90, r: 20 },
+  margin: { t: 30, b: 60, l: 80, r: 20 },
   autosize: true
 }
 
 const PLOT_HEIGHT = 380
 
-// Helper to build a title object with standoff in one place
-const axisTitle = (text: string, standoff = 10) => ({ text, standoff })
-
-// --- CENTRALIZED TITLE DICTIONARIES ---
 const CHART_TITLES = {
   trends: "Пики выручки в январе и октябре",
   structure: "Наибольшая выручка по детской стоматологии",
   volume: "Чаще всего выполняется терапия",
   heatmap: "Выручка примерно равна в каждый из дней недели",
   discounts: "Чаще всего назначается скидка в 10%",
-  v11: "Детская стоматология ведёт по среднему чеку в детской клинике",
+  v11: "Детская стоматология лидирует по среднему чеку в детской клинике",
 } as const
 
 const GENERIC_TITLES = {
   trends: "Динамика выручки по месяцам",
   structure: "Структура выручки по категориям",
   volume: "Объём продаж по категориям",
-  heatmap: "Тепловая карта: Выручка по дням и часам",
+  heatmap: "Активность по дням недели и часам",
   discounts: "Распределение скидок",
-  v11: "Вариант 11: Средний чек по категориям в разрезе клиник",
+  v11: "Средний чек по категориям в разрезе клиник",
 } as const
 
 const getChartTitle = (key: keyof typeof CHART_TITLES, filters: Filters): string => {
@@ -65,7 +60,7 @@ export default function DashboardGrid({ filters }: { filters: Filters }) {
   const heatmap = useQuery({ queryKey: ['heatmap', filters], queryFn: () => fetchHeatmap(filters) })
   const discounts = useQuery({ queryKey: ['discounts', filters], queryFn: () => fetchDiscountDistribution(filters) })
   const v11 = useQuery({ queryKey: ['v11', filters], queryFn: () => fetchVariant11(filters) })
-  const details = useQuery({ queryKey: ['details', filters], queryFn: () => fetchDetails(filters) })
+  const clustering = useQuery({ queryKey: ['clustering', filters], queryFn: () => fetchClustering(filters) })
 
   if (kpis.isLoading) return <Spin size="large" style={{ margin: '100px auto', display: 'block' }} />
 
@@ -92,8 +87,8 @@ export default function DashboardGrid({ filters }: { filters: Filters }) {
                   }]} 
                   layout={{ 
                     ...baseLayout, 
-                    xaxis: { title: axisTitle('Месяц') }, 
-                    yaxis: { title: axisTitle('Выручка, руб.') },
+                    xaxis: { title: { text: 'Месяц', standoff: 10 } }, 
+                    yaxis: { title: { text: 'Выручка, руб.', standoff: 10 } },
                     showlegend: false,
                     annotations: [
                       { x: trends.data.months[trends.data.min_month_idx], y: trends.data.revenue[trends.data.min_month_idx], text: 'Мин.', showarrow: true, arrowhead: 2, ax: 0, ay: -40, font: { color: 'red' } },
@@ -121,12 +116,7 @@ export default function DashboardGrid({ filters }: { filters: Filters }) {
                   }]} 
                   layout={{ 
                     ...baseLayout, 
-                    margin: { 
-                      t: 10, 
-                      b: 10, 
-                      l: 10, 
-                      r: structure.data.categories.length > 1 ? 160 : 10 
-                    },
+                    margin: { t: 10, b: 10, l: 10, r: structure.data.categories.length > 1 ? 160 : 10 },
                     showlegend: structure.data.categories.length > 1,
                     legend: { orientation: 'v', x: 1.0, xanchor: 'left', y: 0.5, yanchor: 'middle', font: { size: 11 } }
                   }} 
@@ -152,9 +142,8 @@ export default function DashboardGrid({ filters }: { filters: Filters }) {
                   }]} 
                   layout={{ 
                     ...baseLayout, 
-                    xaxis: { title: axisTitle('Количество операций, шт.') },
-                    // ticklabelstandoff pushes category labels away from the bar start line
-                    yaxis: { title: axisTitle('Категория'), automargin: true, ticklabelstandoff: 12 } as any,
+                    xaxis: { title: { text: 'Количество операций, шт.', standoff: 10 } },
+                    yaxis: { title: { text: 'Категория', standoff: 10 }, automargin: true, ticklabelstandoff: 12 },
                     showlegend: false
                   }} 
                   config={{ responsive: true }} useResizeHandler={true} 
@@ -175,8 +164,8 @@ export default function DashboardGrid({ filters }: { filters: Filters }) {
                   }]} 
                   layout={{ 
                     ...baseLayout, 
-                    xaxis: { title: axisTitle('Размер скидки, %'), dtick: 5 },
-                    yaxis: { title: axisTitle('Количество операций, шт.') },
+                    xaxis: { title: { text: 'Размер скидки, %', standoff: 10 }, dtick: 5 },
+                    yaxis: { title: { text: 'Частота, шт.', standoff: 10 } },
                     showlegend: false
                   }} 
                   config={{ responsive: true }} useResizeHandler={true} 
@@ -201,8 +190,8 @@ export default function DashboardGrid({ filters }: { filters: Filters }) {
                   }]} 
                   layout={{ 
                     ...baseLayout, 
-                    xaxis: { title: axisTitle('Час') },
-                    yaxis: { title: axisTitle('День недели') },
+                    xaxis: { title: { text: 'Час', standoff: 10 } },
+                    yaxis: { title: { text: 'День недели', standoff: 10 } },
                     showlegend: false
                   }} 
                   config={{ responsive: true }} useResizeHandler={true} 
@@ -224,8 +213,8 @@ export default function DashboardGrid({ filters }: { filters: Filters }) {
                   layout={{ 
                     ...baseLayout, 
                     barmode: 'group', 
-                    xaxis: { title: axisTitle('Средний чек, руб.') },
-                    yaxis: { title: axisTitle('Категория'), automargin: true, ticklabelstandoff: 15 } as any,
+                    xaxis: { title: { text: 'Средний чек, руб.', standoff: 10 } },
+                    yaxis: { title: { text: 'Категория', standoff: 10 }, automargin: true, ticklabelstandoff: 15 },
                     showlegend: v11.data.clinics.length > 1
                   }} 
                   config={{ responsive: true }} useResizeHandler={true} 
@@ -237,27 +226,77 @@ export default function DashboardGrid({ filters }: { filters: Filters }) {
         </Col>
       </Row>
 
-      {/* 5. Details Table */}
-      <Card title="Детализация операций">
-        <Table 
-          dataSource={details.data?.rows || []} 
-          rowKey={(record: any, index?: number) => index ?? 0}
-          columns={[
-            { title: 'Дата', dataIndex: 'appointment_date', render: (t: string) => t ? String(t).replace('T', ' ').substring(0, 19) : '' },
-            { title: 'Клиника', dataIndex: 'clinic_name' },
-            { title: 'Категория', dataIndex: 'category' },
-            { title: 'Услуга', dataIndex: 'service_name' },
-            { title: 'Кол-во, шт.', dataIndex: 'quantity' },
-            { title: 'Выручка, руб.', dataIndex: 'revenue', render: (v: number) => v ? `${v.toFixed(2)} ₽` : '0.00 ₽' },
-            { title: 'Регион', dataIndex: 'patient_region' },
-          ]} 
-          pagination={{ 
-            defaultPageSize: 10, showSizeChanger: true, 
-            pageSizeOptions: ['10', '20', '50', '100'],
-            showTotal: (total) => `Всего ${total} записей`
-          }} 
-          size="small" 
-        />
+      <Card title="Кластеный анализ операций">
+        <Row gutter={[16, 16]}>
+          <Col span={10}>
+            <PlotWrapper isLoading={clustering.isFetching && !clustering.data}>
+              {clustering.data && clustering.data.scatter.length > 0 ? (
+                <Plot
+                  data={[{
+                    x: clustering.data.scatter.map((p: any) => p.x),
+                    y: clustering.data.scatter.map((p: any) => p.y),
+                    mode: 'markers',
+                    type: 'scatter',
+                    marker: {
+                      color: clustering.data.scatter.map((p: any) => clustering.data.colors[p.cluster] || '#ccc'),
+                      size: 8,
+                      opacity: 0.7
+                    },
+                    text: clustering.data.scatter.map((p: any) => `Кластер: ${p.cluster === -1 ? 'Шум' : p.cluster}`),
+                    hoverinfo: 'text'
+                  }]}
+                  layout={{
+                    ...baseLayout,
+                    xaxis: { title: { text: 'Компонента 1', standoff: 10 } },
+                    yaxis: { title: { text: 'Компонента 2', standoff: 10 } },
+                    showlegend: false,
+                    margin: { t: 10, b: 50, l: 60, r: 20 }
+                  }}
+                  config={{ responsive: true }}
+                  useResizeHandler={true}
+                  style={{ width: '100%', height: '100%' }}
+                />
+              ) : (
+                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: '#888' }}>
+                  Недостаточно данных для кластеризации
+                </div>
+              )}
+            </PlotWrapper>
+          </Col>
+
+          {/* Interpretation Table: Increased from 12 to 14 */}
+          <Col span={14}>
+            <div style={{ height: PLOT_HEIGHT, overflowY: 'auto' }}>
+              <Table
+                dataSource={clustering.data?.interpretation || []}
+                rowKey="cluster"
+                columns={[
+                  { 
+                    title: 'Кластер', 
+                    dataIndex: 'cluster',
+                    width: 100,
+                    render: (val: number, record: any) => (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ width: 12, height: 12, borderRadius: '50%', backgroundColor: record.color }} />
+                        {val === -1 ? 'Шум' : `Кластер ${val}`}
+                      </div>
+                    )
+                  },
+                  { title: 'Кол-во', dataIndex: 'count', width: 70, align: 'right' },
+                  { title: '%', dataIndex: 'pct', width: 50, align: 'right', render: (v: number) => `${v}%` },
+                  { title: 'Ср. цена', dataIndex: 'mean_price', width: 90, align: 'right', render: (v: number) => `${v.toFixed(0)} ₽` },
+                  { title: 'Ср. кол-во', dataIndex: 'mean_qty', width: 90, align: 'right', render: (v: number) => v.toFixed(1) },
+                  { title: 'Ср. скидка', dataIndex: 'mean_disc', width: 90, align: 'right', render: (v: number) => `${v.toFixed(1)}%` },
+                  // Added ellipsis to prevent text wrapping
+                  { title: 'Топ категория', dataIndex: 'top_category'},
+                  { title: 'Топ клиника', dataIndex: 'top_clinic'},
+                ]}
+                pagination={false}
+                size="small"
+              />
+            </div>
+          </Col>
+        </Row>
       </Card>
     </div>
   )
